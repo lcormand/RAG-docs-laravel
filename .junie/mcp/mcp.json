@@ -1,0 +1,11 @@
+{
+    "mcpServers": {
+        "laravel-boost": {
+            "command": "C:\\laragon\\bin\\php\\php-8.4.27-Win32-vs17-x64\\php.exe",
+            "args": [
+                "C:\\laragon\\www\\rag-docs-laravel\\RAG-docs-laravel\\artisan",
+                "boost:mcp"
+            ]
+        }
+    }
+}

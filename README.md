@@ -45,10 +45,12 @@ app/Rag/
     └── EloquentVectorStore.php      vectores en SQLite (JSON)
 
 app/Http/Controllers/Rag/        DocumentController · AskController
+app/Mcp/                         servidor MCP: Servers · Tools · Resources · Prompts
 routes/api.php                   GET/POST/DELETE /api/documents · POST /api/ask
+routes/ai.php                    servidor MCP: POST /mcp y `mcp:start rag-docs`
 resources/js/                    App.vue · components/ · composables/ · api.js
 resources/samples/               documentos de ejemplo (empresas ficticias)
-tests/                           Unit (chunker, similitud) · Feature (flujo completo con fakes)
+tests/                           Unit (chunker, similitud) · Feature (flujo completo y MCP, con fakes)
 ```
 
 El dominio depende de **contratos**, y `AppServiceProvider` decide la implementación. Por ejemplo, para pasar a pgvector o Qdrant solo hay que escribir otro `VectorStore`.
@@ -93,6 +95,62 @@ Los tests no llaman a ninguna IA: usan `FakeEmbeddingProvider` y `FakeChatModel`
 
 ---
 
+## Servidor MCP
+
+La base de conocimiento también se puede consultar desde cualquier cliente [MCP](https://modelcontextprotocol.io) (Claude, ChatGPT, Cursor, VS Code…), gracias a [`laravel/mcp`](https://laravel.com/docs/mcp). Usa los mismos casos de uso que la API (`app/Mcp/`).
+
+| Primitiva | Nombre | Qué hace |
+|---|---|---|
+| Tool | `search-documents` | Devuelve los fragmentos más relevantes con su puntuación, sin llamar al LLM. El cliente redacta la respuesta. |
+| Tool | `ask-documents` | Respuesta redactada por el modelo de la app, con citas `[n]` y fuentes. |
+| Tool | `list-documents` | Documentos indexados y su URI. |
+| Tool | `ingest-document` | Indexa un texto o Markdown nuevo. |
+| Resource | `rag://documents/{id}` | Texto completo de un documento. |
+| Prompt | `answer-from-docs` | Plantilla: buscar → leer → responder citando. |
+
+**Dos transportes** (`routes/ai.php`):
+
+- **STDIO (local):** `php artisan mcp:start rag-docs`. Para Claude Desktop, Claude Code, Cursor y VS Code en tu máquina.
+- **HTTP:** `POST /mcp` (Streamable HTTP). Para clientes remotos como ChatGPT o claude.ai. Necesita una URL pública con HTTPS (un despliegue o un túnel como `ngrok`).
+
+Si expones `/mcp` fuera de local, define `RAG_MCP_TOKEN` en el `.env`. Así se exige `Authorization: Bearer <token>`.
+
+### Conectar clientes
+
+**Claude Code**
+```bash
+claude mcp add rag-docs -- php /ruta/al/proyecto/artisan mcp:start rag-docs
+# o por HTTP:
+claude mcp add --transport http rag-docs http://localhost:8000/mcp
+```
+
+**Claude Desktop / Cursor** (`claude_desktop_config.json` / `.cursor/mcp.json`)
+```json
+{
+  "mcpServers": {
+    "rag-docs": {
+      "command": "php",
+      "args": ["/ruta/al/proyecto/artisan", "mcp:start", "rag-docs"]
+    }
+  }
+}
+```
+
+**VS Code** (`.vscode/mcp.json`)
+```json
+{
+  "servers": {
+    "rag-docs": { "type": "http", "url": "http://localhost:8000/mcp" }
+  }
+}
+```
+
+**ChatGPT** (Ajustes → Conectores → crear): URL `https://tu-dominio/mcp`.
+
+**Probarlo a mano:** `php artisan mcp:inspector rag-docs` abre el MCP Inspector.
+
+---
+
 ## Comandos útiles
 | Comando | Qué hace |
 |---|---|
@@ -111,6 +169,7 @@ Si cambias de modelo de embeddings, ejecuta `rag:samples --fresh` (o vuelve a su
 | `RAG_EMBEDDING_MODEL` | `nomic-embed-text` | Modelo de embeddings |
 | `RAG_CHUNK_SIZE` / `RAG_CHUNK_OVERLAP` | `800` / `120` | Tamaño y solapamiento de fragmentos |
 | `RAG_MIN_SCORE` | `0.2` | Similitud mínima para usar un fragmento |
+| `RAG_MCP_TOKEN` | *(vacío)* | Token Bearer para `/mcp`; vacío = sin auth |
 
 ---
 
@@ -119,5 +178,5 @@ Si cambias de modelo de embeddings, ejecuta `rag:samples --fresh` (o vuelve a su
 - **PDF y DOCX** con `smalot/pdfparser` o `phpoffice/phpword`.
 - **Cola** (`ShouldQueue`) para indexar documentos grandes sin bloquear la petición.
 - **pgvector o Qdrant** como `VectorStore` cuando haya miles de fragmentos.
-- **MCP server** (`laravel/mcp`) para consultar estos documentos desde Claude o desde un IDE.
+- **OAuth** en el servidor MCP (`Mcp::oauthRoutes()` + Passport) para clientes que lo exigen.
 - **Historial de conversación** y reescritura de la pregunta con el contexto anterior.

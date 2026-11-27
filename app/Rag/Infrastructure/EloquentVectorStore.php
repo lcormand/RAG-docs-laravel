@@ -27,6 +27,7 @@ final class EloquentVectorStore implements VectorStore
             ->each(function (Chunk $chunk) use ($queryEmbedding, &$results): void {
                 $results[] = new RetrievedChunk(
                     chunkId: $chunk->id,
+                    documentId: $chunk->document_id,
                     documentTitle: $chunk->document->title,
                     content: $chunk->content,
                     score: Similarity::cosine($queryEmbedding, $chunk->embedding),

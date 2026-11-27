@@ -17,4 +17,7 @@ return [
     'chunk_overlap' => (int) env('RAG_CHUNK_OVERLAP', 120),
     'min_score' => (float) env('RAG_MIN_SCORE', 0.2),
 
+    // Token Bearer para el endpoint MCP HTTP (/mcp). Vacío = sin autenticación.
+    'mcp_token' => env('RAG_MCP_TOKEN'),
+
 ];
